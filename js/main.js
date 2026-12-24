@@ -3,6 +3,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const userInput = document.getElementById('userInput');
             const sendBtn = document.getElementById('sendBtn');
     
+            const riesgo = import('./riesgo.mjs');
+
             let user = {
                 name: null,
                 age: null,
@@ -89,106 +91,52 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
     
-            // FUNCIÓN 1 y 2: Análisis y Sugerencias con IA
-            async function analyzeAndSuggest() {
-                const prompt = `Actúa como un profesional de la salud mental, creativo y compasivo. Analiza las siguientes respuestas de una persona y genera una respuesta personalizada en formato JSON.
+            function mostrarAyuda(mensaje) {
+                addMessage(mensaje, 'bot');
+                userInput.disabled = true;
+                sendBtn.disabled = true;
+            }
 
-                Información de la persona:
-                Nombre: ${user.name}
-                Edad: ${user.age}
-                Género: ${user.gender}
-
-                Respuestas a las preguntas:
-                1. Calificación de estado de ánimo: ${user.responses[0]}
-                2. Nivel de energía: ${user.responses[1]}
-                3. Productividad: ${user.responses[2]}
-                4. Nivel de felicidad: ${user.responses[3]}
-                5. Evento influyente: ${user.responses[4]}
-                6. Preocupación: ${user.responses[5]}
-                7. Emoción predominante: ${user.responses[6]}
-                8. Cosa que cambiaría: ${user.responses[7]}
-                9. Cómo se siente en una palabra: ${user.responses[8]}
-                10. Orgullo de sí mismo: ${user.responses[9]}
-
-                Instrucciones para la respuesta JSON:
-                Genera un solo objeto JSON con una clave "messages" que contiene un array de objetos. Cada objeto en el array representa un mensaje a mostrar.
-                Cada mensaje debe tener las siguientes claves:
-                - "type": el tipo de mensaje ("heading", "paragraph", "suggestion", "closing").
-                - "content": el texto del mensaje.
-                - "emoji": un emoji relevante para el mensaje (ej: "✨", "🌱", "😌", "📝", "💖").
-                
-                La estructura del JSON debe ser:
-                {
-                    "messages": [
-                        { "type": "paragraph", "content": "Hola ${user.name}, gracias por compartir esto conmigo. Estoy aquí para acompañarte.", "emoji": "👋" },
-                        { "type": "paragraph", "content": "Aquí tienes un análisis de lo que me contaste. Espero que te ayude a reflexionar:", "emoji": "🤔" },
-                        { "type": "heading", "content": "Análisis de tu estado actual", "emoji": "🌿" },
-                        { "type": "paragraph", "content": "Basándome en tus respuestas, veo una calificación de ánimo de ${user.responses[0]}/5 y un nivel de energía de ${user.responses[1]}/5. Esto indica que es un buen momento para enfocarte en tu bienestar, sin importar los altibajos que hayas sentido hoy. Lo importante es que estás aquí, buscando un espacio para reflexionar, y eso ya es un gran paso.", "emoji": "😌" },
-                        { "type": "heading", "content": "Sugerencias para tu bienestar", "emoji": "💖" },
-                        { "type": "suggestion", "title": "Caminata de los Sentidos", "description": "Sal a caminar a un lugar tranquilo y concéntrate en uno de tus sentidos a la vez. Camina 5 minutos prestando atención solo a los sonidos, luego 5 minutos a los olores, y así sucesivamente. Esto te ayudará a anclarte en el presente.", "emoji": "🌳" },
-                        { "type": "suggestion", "title": "El Diario de los Pequeños Logros", "description": "Toma un cuaderno y escribe un logro (por pequeño que sea) por cada hora de tu día. Desde levantarte de la cama hasta beber un vaso de agua. Reconocer estos 'mini-triunfos' puede mejorar tu sensación de productividad y orgullo.", "emoji": "✍️" },
-                        { "type": "closing", "content": "Recuerda que estas son solo ideas para empezar. ¿Te gustaría profundizar en alguna de ellas?", "emoji": "💡" }
-                    ]
+            // El contenido de la IA se inserta como texto, nunca como HTML
+            function addAiMessage({ type, title, content }) {
+                const messageDiv = document.createElement('div');
+                messageDiv.classList.add('message', 'bot-message');
+                if (title) {
+                    const strong = document.createElement('strong');
+                    strong.textContent = title;
+                    messageDiv.append(strong, document.createElement('br'));
                 }
-                Asegúrate de que la respuesta sea un JSON válido, sin texto adicional antes o después del objeto.`;
-                
+                const body = document.createElement(type === 'heading' ? 'strong' : 'span');
+                body.textContent = content;
+                messageDiv.appendChild(body);
+                chatbox.appendChild(messageDiv);
+                chatbox.scrollTop = chatbox.scrollHeight;
+            }
+
+            // FUNCIÓN 1 y 2: Análisis y sugerencias con IA, a través de netlify/functions/calma-bot.mjs
+            async function analyzeAndSuggest() {
                 try {
-                    const apiKey = "AIzaSyArRIsCWPDZUoB7DyPsoRqtcxn9mT7Kilw";
-                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
-    
-                    const payload = {
-                        contents: [{ parts: [{ text: prompt }] }],
-                        generationConfig: {
-                            responseMimeType: "application/json",
-                        },
-                    };
-    
-                    const response = await fetch(apiUrl, {
+                    const response = await fetch('/api/calma-bot', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(payload)
+                        body: JSON.stringify(user)
                     });
-                    
-                    const result = await response.json();
-    
-                    if (result.candidates && result.candidates.length > 0 && result.candidates[0].content.parts.length > 0) {
-                        const jsonString = result.candidates[0].content.parts[0].text;
-                        const data = JSON.parse(jsonString);
-                        
-                        removeTypingIndicator();
-                        
-                        // Enviar los mensajes uno por uno con un pequeño retraso
-                        let delay = 0;
-                        data.messages.forEach(msg => {
-                            setTimeout(() => {
-                                let htmlContent = "";
-                                if (msg.type === "heading") {
-                                    htmlContent = `<h3 class="text-lg font-bold mt-4 mb-2">${msg.emoji} ${msg.content}</h3>`;
-                                } else if (msg.type === "suggestion") {
-                                    htmlContent = `
-                                        <div class="mt-2 p-3 bg-indigo-100 rounded-lg">
-                                            <h4 class="font-semibold text-indigo-800">${msg.emoji} ${msg.title}</h4>
-                                            <p class="text-sm text-indigo-700 mt-1">${msg.description}</p>
-                                        </div>
-                                    `;
-                                } else {
-                                    htmlContent = `<p>${msg.emoji ? msg.emoji + ' ' : ''}${msg.content}</p>`;
-                                }
-                                addMessage(htmlContent, 'bot', true);
-                            }, delay);
-                            delay += 1000; // 1 segundo de retraso entre mensajes
-                        });
-
-                        setTimeout(promptForRating, delay + 500); // Iniciar la calificación después del último mensaje
-    
-                    } else {
-                        removeTypingIndicator();
-                        addMessage("Lo siento, hubo un problema al generar la respuesta. Por favor, intenta de nuevo más tarde.", 'bot');
-                    }
-                } catch (error) {
-                    console.error('Error al llamar a la API:', error);
+                    if (!response.ok) throw new Error(`Estado ${response.status}`);
+                    const data = await response.json();
                     removeTypingIndicator();
-                    addMessage("Hubo un problema de conexión. Por favor, verifica tu internet y vuelve a intentarlo.", 'bot');
+
+                    if (data.riesgo) {
+                        const { MENSAJE_AYUDA } = await riesgo;
+                        mostrarAyuda(MENSAJE_AYUDA);
+                        return;
+                    }
+
+                    data.messages.forEach((msg, i) => setTimeout(() => addAiMessage(msg), i * 1000));
+                    setTimeout(promptForRating, data.messages.length * 1000 + 500);
+                } catch (error) {
+                    console.error('Error al consultar el asistente:', error);
+                    removeTypingIndicator();
+                    addMessage('Ahora mismo no puedo responder. Inténtalo más tarde. Si necesitas hablar con alguien, en Colombia puedes llamar gratis al 106, las 24 horas.', 'bot');
                 }
             }
     
@@ -233,7 +181,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
             }
     
-            sendBtn.addEventListener('click', () => {
+            sendBtn.addEventListener('click', async () => {
                 const userMessage = userInput.value.trim();
                 if (userMessage === '') return;
     
@@ -265,6 +213,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 
                 addMessage(userMessage, 'user');
+
+                const { hayRiesgo, MENSAJE_AYUDA } = await riesgo;
+                if (hayRiesgo(userMessage)) {
+                    userInput.value = '';
+                    mostrarAyuda(MENSAJE_AYUDA);
+                    return;
+                }
                 
                 if (currentQuestionIndex === 0) {
                     user.name = userMessage;
